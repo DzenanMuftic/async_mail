@@ -1,0 +1,29 @@
+<?xml version="1.0" ?>
+<phonebook_sync>
+  <metadata>
+    <source>internal</source>
+    <timestamp>2026-02-05T10:49:43.031692Z</timestamp>
+    <sync_id>21669eb6-faf0-4679-b557-8c9f0ee6efa6</sync_id>
+    <file_count>1</file_count>
+    <total_file_size>206480</total_file_size>
+  </metadata>
+  <contacts>
+    <contact>
+      <sync_id>ff644cc1-f4a1-4aa9-aafc-5d2af2cee958</sync_id>
+      <name>Dzenan Muftic</name>
+      <phone>061158069</phone>
+      <email>dzenan.muftic@gmail.com</email>
+      <company/>
+      <modified_at>2026-02-05T10:49:35.126387Z</modified_at>
+    </contact>
+  </contacts>
+  <files>
+    <file>
+      <sync_id>a1803cf8-c412-49f5-88b9-0745e68b992c</sync_id>
+      <contact_sync_id/>
+      <filename>DzenanMufticIKTRizici.pdf</filename>
+      <file_size>206480</file_size>
+      <checksum>2e5574b571705d1230dea5b60e162f39c0edcf8cc75cbff0f89a093f664d5f0b</checksum>
+    </file>
+  </files>
+</phonebook_sync>
