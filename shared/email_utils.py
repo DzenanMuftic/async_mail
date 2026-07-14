@@ -4,8 +4,11 @@ Shared email utilities for phonebook sync
 
 import os
 import psycopg2
-from exchangelib import Credentials, Account, DELEGATE, Configuration, NTLM
-from exchangelib.protocol import BaseProtocol, NoVerifyHTTPAdapter
+import smtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.base import MIMEBase
+from email.mime.text import MIMEText
+from email import encoders
 import warnings
 import urllib3
 from pathlib import Path
@@ -13,35 +16,12 @@ from dotenv import load_dotenv
 
 # Suppress SSL verification warnings
 warnings.filterwarnings('ignore', category=urllib3.exceptions.InsecureRequestWarning)
-BaseProtocol.HTTP_ADAPTER_CLS = NoVerifyHTTPAdapter
 
 # Load environment variables
 dotenv_path = Path(__file__).parent.parent / '.env'
 load_dotenv(dotenv_path=dotenv_path)
 
 
-def get_exchange_account(email_account, username, password, server):
-    """
-    Get Exchange account connection.
-
-    Returns:
-        Account object or None if connection fails
-    """
-    try:
-        credentials = Credentials(username=username, password=password)
-        config = Configuration(server=server, credentials=credentials, auth_type=NTLM)
-        account = Account(
-            primary_smtp_address=email_account,
-            config=config,
-            autodiscover=False,
-            access_type=DELEGATE
-        )
-        # Test connection
-        _ = account.inbox.total_count
-        return account
-    except Exception as e:
-        print(f"Error connecting to Exchange: {e}")
-        return None
 
 
 def send_email_with_attachments(
@@ -55,7 +35,7 @@ def send_email_with_attachments(
     server=None
 ):
     """
-    Send email via Exchange with attachments.
+    Send email via SMTP with attachments.
 
     Args:
         to_email: Recipient email address
@@ -63,9 +43,9 @@ def send_email_with_attachments(
         body: Email body text
         attachments: List of tuples (filename, file_path) or (filename, file_content)
         from_email: Sender email (uses env EMAIL_ACCOUNT if not provided)
-        username: Exchange username (uses env EMAIL_USERNAME if not provided)
-        password: Exchange password (uses env EMAIL_PASSWORD if not provided)
-        server: Exchange server (uses env EXCHANGE_SERVER if not provided)
+        username: SMTP username (uses env EMAIL_USERNAME if not provided)
+        password: SMTP password (uses env EMAIL_PASSWORD if not provided)
+        server: SMTP server (uses env SMTP_SERVER if not provided)
 
     Returns:
         Dict with success status and message
@@ -74,52 +54,51 @@ def send_email_with_attachments(
         from_email = from_email or os.getenv('EMAIL_ACCOUNT')
         username = username or os.getenv('EMAIL_USERNAME')
         password = password or os.getenv('EMAIL_PASSWORD')
-        server = server or os.getenv('EXCHANGE_SERVER')
+        server = server or os.getenv('SMTP_SERVER')
+        smtp_port = int(os.getenv('SMTP_PORT', 587))
 
         if not all([from_email, username, password, server]):
             return {
                 'success': False,
-                'error': 'Missing Exchange credentials'
-            }
-
-        account = get_exchange_account(from_email, username, password, server)
-        if not account:
-            return {
-                'success': False,
-                'error': 'Failed to connect to Exchange server'
+                'error': 'Missing SMTP credentials'
             }
 
         # Create email message
-        from exchangelib import Message, FileAttachment, ItemAttachment
+        msg = MIMEMultipart()
+        msg['From'] = from_email
+        msg['To'] = to_email
+        msg['Subject'] = subject
 
-        m = Message(
-            account=account,
-            subject=subject,
-            body=body,
-            to_recipients=[to_email]
-        )
+        msg.attach(MIMEText(body, 'plain'))
 
         # Add attachments
         if attachments:
             for filename, file_source in attachments:
-                if isinstance(file_source, str) and os.path.exists(file_source):
-                    # File path
-                    with open(file_source, 'rb') as f:
-                        file_content = f.read()
-                    m.attach(FileAttachment(name=filename, content=file_content))
-                elif isinstance(file_source, bytes):
-                    # File content
-                    m.attach(FileAttachment(name=filename, content=file_source))
-                else:
-                    # Try to read as file path
-                    try:
-                        with open(file_source, 'rb') as f:
-                            file_content = f.read()
-                        m.attach(FileAttachment(name=filename, content=file_content))
-                    except Exception as e:
-                        print(f"Warning: Could not attach {filename}: {e}")
+                try:
+                    if isinstance(file_source, str) and os.path.exists(file_source):
+                        # File path
+                        with open(file_source, 'rb') as attachment:
+                            part = MIMEBase('application', 'octet-stream')
+                            part.set_payload(attachment.read())
+                            encoders.encode_base64(part)
+                            part.add_header('Content-Disposition', f'attachment; filename= {filename}')
+                            msg.attach(part)
+                    elif isinstance(file_source, bytes):
+                        # File content
+                        part = MIMEBase('application', 'octet-stream')
+                        part.set_payload(file_source)
+                        encoders.encode_base64(part)
+                        part.add_header('Content-Disposition', f'attachment; filename= {filename}')
+                        msg.attach(part)
+                except Exception as e:
+                    print(f"Warning: Could not attach {filename}: {e}")
 
-        m.send()
+        # Send via SMTP
+        with smtplib.SMTP(server, smtp_port) as server_connection:
+            server_connection.starttls()  # TLS encryption
+            server_connection.login(username, password)
+            server_connection.send_message(msg)
+
         return {
             'success': True,
             'message': f'Email sent to {to_email}'
