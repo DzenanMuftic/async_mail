@@ -261,17 +261,17 @@ def download_file(filepath):
 
 @app.route('/api/sync/send', methods=['POST'])
 def sync_send():
-    """Send sync email to same email account (dmuftic) for both instances to read."""
+    """Send sync email to Internal instance via SMTP."""
     try:
         db = get_db_connection(DB_PATH)
 
         result = sync_manager.send_sync(
             db,
-            to_email=SYNC_EMAIL,  # Send to same account (dmuftic@ziraatbank.ba)
-            from_email=SYNC_EMAIL,
+            to_email=INTERNAL_EMAIL,  # Send to Internal instance
+            from_email=EXTERNAL_EMAIL,  # zbmail@bih.net.ba
             username=os.getenv('EMAIL_USERNAME'),
             password=os.getenv('EMAIL_PASSWORD'),
-            server=os.getenv('EXCHANGE_SERVER')
+            server=os.getenv('SMTP_SERVER')
         )
 
         close_db_connection(db)
