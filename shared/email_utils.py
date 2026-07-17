@@ -57,10 +57,18 @@ def send_email_with_attachments(
         server = server or os.getenv('SMTP_SERVER')
         smtp_port = int(os.getenv('SMTP_PORT', 587))
 
+        print(f"\n🔐 SMTP Email Send:")
+        print(f"   From: {from_email}")
+        print(f"   To: {to_email}")
+        print(f"   Server: {server}:{smtp_port}")
+        print(f"   Subject: {subject[:60]}...")
+
         if not all([from_email, username, password, server]):
+            error_msg = 'Missing SMTP credentials'
+            print(f"   ❌ {error_msg}")
             return {
                 'success': False,
-                'error': 'Missing SMTP credentials'
+                'error': error_msg
             }
 
         # Create email message
@@ -70,19 +78,25 @@ def send_email_with_attachments(
         msg['Subject'] = subject
 
         msg.attach(MIMEText(body, 'plain'))
+        print(f"   📝 Body: {len(body)} chars")
 
         # Add attachments
+        attachment_count = 0
         if attachments:
+            print(f"   📎 Adding {len(attachments)} attachment(s):")
             for filename, file_source in attachments:
                 try:
                     if isinstance(file_source, str) and os.path.exists(file_source):
                         # File path
+                        file_size = os.path.getsize(file_source)
                         with open(file_source, 'rb') as attachment:
                             part = MIMEBase('application', 'octet-stream')
                             part.set_payload(attachment.read())
                             encoders.encode_base64(part)
                             part.add_header('Content-Disposition', f'attachment; filename= {filename}')
                             msg.attach(part)
+                            attachment_count += 1
+                        print(f"      • {filename} ({file_size} bytes)")
                     elif isinstance(file_source, bytes):
                         # File content
                         part = MIMEBase('application', 'octet-stream')
@@ -90,24 +104,49 @@ def send_email_with_attachments(
                         encoders.encode_base64(part)
                         part.add_header('Content-Disposition', f'attachment; filename= {filename}')
                         msg.attach(part)
+                        attachment_count += 1
+                        print(f"      • {filename} ({len(file_source)} bytes)")
                 except Exception as e:
-                    print(f"Warning: Could not attach {filename}: {e}")
+                    print(f"      ⚠️  Could not attach {filename}: {e}")
 
         # Send via SMTP
+        print(f"\n🔌 Connecting to SMTP...")
         with smtplib.SMTP(server, smtp_port) as server_connection:
-            server_connection.starttls()  # TLS encryption
+            print(f"   ✅ Connected")
+            
+            print(f"🔒 Starting TLS...")
+            server_connection.starttls()
+            print(f"   ✅ TLS enabled")
+            
+            print(f"🔑 Logging in...")
             server_connection.login(username, password)
+            print(f"   ✅ Logged in as {username}")
+            
+            print(f"📤 Sending email...")
             server_connection.send_message(msg)
+            print(f"   ✅ Email sent!")
 
+        print(f"\n✅ SUCCESS: Email sent to {to_email}\n")
         return {
             'success': True,
             'message': f'Email sent to {to_email}'
         }
 
-    except Exception as e:
+    except smtplib.SMTPException as e:
+        error_msg = f'SMTP Error: {str(e)}'
+        print(f"\n❌ {error_msg}\n")
         return {
             'success': False,
-            'error': str(e)
+            'error': error_msg
+        }
+    except Exception as e:
+        error_msg = str(e)
+        print(f"\n❌ Error: {error_msg}\n")
+        import traceback
+        traceback.print_exc()
+        return {
+            'success': False,
+            'error': error_msg
         }
 
 

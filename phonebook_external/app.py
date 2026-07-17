@@ -263,8 +263,17 @@ def download_file(filepath):
 def sync_send():
     """Send sync email to Internal instance via SMTP."""
     try:
+        print("\n" + "="*60)
+        print("SYNC SEND REQUEST")
+        print("="*60)
+        
         db = get_db_connection(DB_PATH)
-
+        
+        print(f"📧 Sync Details:")
+        print(f"   From: {EXTERNAL_EMAIL} (zbmail@bih.net.ba)")
+        print(f"   To: {INTERNAL_EMAIL} (dmuftic@ziraatbank.ba)")
+        print(f"   Server: {os.getenv('SMTP_SERVER')}:{os.getenv('SMTP_PORT')}")
+        
         result = sync_manager.send_sync(
             db,
             to_email=INTERNAL_EMAIL,  # Send to Internal instance
@@ -275,9 +284,18 @@ def sync_send():
         )
 
         close_db_connection(db)
-        return jsonify(result), 200 if result['success'] else 500
+        
+        status_code = 200 if result['success'] else 500
+        print(f"\n{'✅' if result['success'] else '❌'} Response: {status_code}")
+        print("="*60 + "\n")
+        
+        return jsonify(result), status_code
 
     except Exception as e:
+        print(f"\n❌ Exception in sync_send: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
         return jsonify({'error': str(e)}), 500
 
 

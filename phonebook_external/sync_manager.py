@@ -182,14 +182,29 @@ class SyncManager:
         """
         Send sync email to other instance.
 
+        Args:
+            db: Database connection
+            to_email: Recipient email address
+            from_email: Sender email
+            username: SMTP username
+            password: SMTP password
+            server: SMTP server
+
         Returns:
             Dict with success status and details
         """
         try:
+            print(f"\n📧 Preparing sync email to: {to_email}")
             emails = self.prepare_sync_email(db, to_email)
+            print(f"   Prepared {len(emails)} email(s)")
 
             results = []
             for email_data in emails:
+                print(f"\n   Sending email...")
+                print(f"   - To: {email_data['to_email']}")
+                print(f"   - Subject: {email_data['subject']}")
+                print(f"   - Attachments: {len(email_data['attachments'])}")
+                
                 result = send_email_with_attachments(
                     to_email=email_data['to_email'],
                     subject=email_data['subject'],
@@ -201,24 +216,41 @@ class SyncManager:
                     server=server
                 )
 
+                print(f"   Result: {result}")
+
                 if result['success']:
                     # Log to database
                     cursor = db.cursor()
                     cursor.execute('''
-                        INSERT INTO sync_log (sync_direction, email_id, xml_data, status, created_at)
-                        VALUES (?, ?, ?, ?, ?)
-                    ''', (SYNC_DIRECTION_SENT, email_data['sync_id'], '', SYNC_STATUS_SUCCESS, datetime.utcnow()))
+                        INSERT INTO sync_log (sync_direction, email_id, xml_data, status, created_at, error_message)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ''', (SYNC_DIRECTION_SENT, email_data['sync_id'], '', SYNC_STATUS_SUCCESS, datetime.utcnow(), None))
                     db.commit()
+                    print(f"   ✅ Logged to sync_log (SENT)")
+                else:
+                    # Log error
+                    cursor = db.cursor()
+                    error_msg = result.get('error', 'Unknown error')
+                    cursor.execute('''
+                        INSERT INTO sync_log (sync_direction, email_id, xml_data, status, created_at, error_message)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ''', (SYNC_DIRECTION_SENT, email_data['sync_id'], '', SYNC_STATUS_FAILED, datetime.utcnow(), error_msg))
+                    db.commit()
+                    print(f"   ❌ Logged to sync_log (FAILED): {error_msg}")
 
                 results.append(result)
 
+            print(f"\n✅ Sync process complete: {len(results)} email(s) sent")
             return {
-                'success': True,
-                'emails_sent': len(emails),
+                'success': all(r['success'] for r in results),
+                'emails_sent': len([r for r in results if r['success']]),
                 'results': results
             }
 
         except Exception as e:
+            print(f"\n❌ Sync error: {str(e)}")
+            import traceback
+            traceback.print_exc()
             return {
                 'success': False,
                 'error': str(e)
